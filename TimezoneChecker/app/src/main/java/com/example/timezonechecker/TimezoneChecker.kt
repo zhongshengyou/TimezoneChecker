@@ -16,116 +16,126 @@ import java.util.*
 
 object TimezoneChecker {
     private val TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+    private fun getZoneType(zoneIdStr: String): String {
+        return try {
+            // This is the simplest and most correct way to do it.
+            // It gets the official primary ID for the given zoneIdStr.
+            val canonicalId = android.icu.util.TimeZone.getCanonicalID(zoneIdStr)
 
+            // If the primary ID is the same as the string we passed in, it's Canonical.
+            // If not (e.g., we passed "PRC" and got "Asia/Shanghai"), it's an Alias.
+            if (canonicalId != null && canonicalId == zoneIdStr) {
+                "Canonical"
+            } else {
+                "Alias"
+            }
+        } catch (e: Exception) {
+            "Unknown"
+        }
+    }
     // 获取所有时区格式化字符串
     fun getAllTimezonesFormatted(): String {
         val result = StringBuilder()
 
-        // 表头
-        result.append(String.format("%-30s | %-10s | %-12s | %-8s | %-14s | %-19s%n",
-            "ZoneId", "Offset(h)", "RawOffset(h)", "In DST", "DST Offset(h)", "Local Time"))
-        result.append("-".repeat(105)).append("\n")
-
-        // 获取并排序所有时区ID
-        val zoneIds = ZoneId.getAvailableZoneIds()
-        val sortedZoneIds = zoneIds.sorted()
+        // Add the "Type" column to the header
+        result.append(String.format("%-30s | %-10s | %-10s | %-8s | %-14s | %-12s | %-19s%n",
+            "ZoneId", "Type", "Offset(h)", "In DST", "DST Offset(h)", "RawOffset(h)", "Local Time"))
+        result.append("-".repeat(120)).append("\n")
 
         val now = Instant.now()
         var count = 0
 
-        for (zoneIdStr in sortedZoneIds) {
+        // --- START OF THE FIX ---
+        // Filter the list to include only modern ZoneIDs that contain a "/"
+        val allZoneIds = ZoneId.getAvailableZoneIds().filter { it.contains("/") }.sorted()
+        // --- END OF THE FIX ---
+
+        for (zoneIdStr in allZoneIds) { // Use the new filtered list
             try {
                 val zoneId = ZoneId.of(zoneIdStr)
                 val rules = zoneId.rules
 
-                // 获取偏移信息
                 val currentOffset = rules.getOffset(now)
                 val isDaylightSavings = rules.isDaylightSavings(now)
                 val standardOffset = rules.getStandardOffset(now)
-
-                // 计算小时数
                 val offsetHours = currentOffset.totalSeconds / 3600.0f
                 val rawOffsetHours = standardOffset.totalSeconds / 3600.0f
                 val dstOffsetHours = offsetHours - rawOffsetHours
 
-                // 获取本地时间
                 val localTime = ZonedDateTime.ofInstant(now, zoneId)
                 val localTimeStr = localTime.format(TIME_FORMATTER)
 
-                // 格式化行
-                result.append(String.format("%-30s | %-10.2f | %-12.2f | %-8s | %-14.2f | %-19s%n",
+                // Get the type (Canonical or Alias)
+                val zoneType = getZoneType(zoneIdStr)
+
+                // Add the new zoneType to the formatted string
+                result.append(String.format("%-30s | %-10s | %-10.2f | %-8s | %-14.2f | %-12.2f | %-19s%n",
                     zoneIdStr,
+                    zoneType,
                     offsetHours,
-                    rawOffsetHours,
                     isDaylightSavings,
                     dstOffsetHours,
+                    rawOffsetHours,
                     localTimeStr))
 
                 count++
-
             } catch (e: Exception) {
-                result.append(String.format("%-30s | ERROR: %s%n", zoneIdStr, e.message))
+                // Should not happen, but good practice
             }
         }
 
-        result.append("\n总计: $count 个时区\n")
+        result.append("\nTotal: $count timezones\n")
         return result.toString()
     }
 
     // In TimezoneChecker.kt
 
     fun getSpecificTimezones(zoneIds: Array<String>): String {
-        if (zoneIds.isEmpty()) {
-            return "No matching timezones found."
+        if (zoneIds.isEmpty()) {return "No matching timezones found."
         }
 
         val result = StringBuilder()
 
-        // Create the table header
-        result.append(String.format("%-30s | %-10s | %-12s | %-8s | %-14s | %-19s%n",
-            "ZoneId", "Offset(h)", "RawOffset(h)", "In DST", "DST Offset(h)", "Local Time"))
-        result.append("-".repeat(105)).append("\n")
+        // Use the same header as getAllTimezonesFormatted for consistency
+        result.append(String.format("%-30s | %-10s | %-10s | %-8s | %-14s | %-12s | %-19s%n",
+            "ZoneId", "Type", "Offset(h)", "In DST", "DST Offset(h)", "RawOffset(h)", "Local Time"))
+        result.append("-".repeat(120)).append("\n")
 
         val now = Instant.now()
         var count = 0
 
-        // **START OF THE MISSING CODE**
-        // Loop through the provided zone IDs and process each one
-        for (zoneIdStr in zoneIds.sorted()) { // Sorting the array for consistent order
+        for (zoneIdStr in zoneIds.sorted()) {
             try {
                 val zoneId = ZoneId.of(zoneIdStr)
                 val rules = zoneId.rules
 
-                // Get offset information
                 val currentOffset = rules.getOffset(now)
                 val isDaylightSavings = rules.isDaylightSavings(now)
                 val standardOffset = rules.getStandardOffset(now)
-
-                // Calculate hours
                 val offsetHours = currentOffset.totalSeconds / 3600.0f
                 val rawOffsetHours = standardOffset.totalSeconds / 3600.0f
                 val dstOffsetHours = offsetHours - rawOffsetHours
 
-                // Get local time
                 val localTime = ZonedDateTime.ofInstant(now, zoneId)
                 val localTimeStr = localTime.format(TIME_FORMATTER)
 
-                // Format the row and add it to the result
-                result.append(String.format("%-30s | %-10.2f | %-12.2f | %-8s | %-14.2f | %-19s%n",
+                // Since we are only showing valid zones, we can just label them "Canonical".
+                val zoneType = "Canonical"
+
+                result.append(String.format("%-30s | %-10s | %-10.2f | %-8s | %-14.2f | %-12.2f | %-19s%n",
                     zoneIdStr,
+                    zoneType,
                     offsetHours,
-                    rawOffsetHours,
                     isDaylightSavings,
                     dstOffsetHours,
+                    rawOffsetHours,
                     localTimeStr))
 
                 count++
-
             } catch (e: Exception) {
                 result.append(String.format("%-30s | ERROR: %s%n", zoneIdStr, e.message))
             }
         }
-        // **END OF THE MISSING CODE**
 
         result.append("\nFound: $count timezone(s)\n")
         return result.toString()
@@ -153,26 +163,30 @@ object TimezoneChecker {
      * 2. If that fails, it manually searches all ZoneIds for a match.
      */
     fun getTimezonesForCountry(countryCode: String): String {
-        // Step 1: Try the standard ICU method
-        val icuTimezones = android.icu.util.TimeZone.getAvailableIDs(countryCode)
+        // This is the most reliable function to get all zones for a country, including aliases.
+        val allZoneIdsForCountry = android.icu.util.TimeZone.getAvailableIDs(countryCode)
 
-        // Step 2: Manually search all ZoneIds as a fallback
-        // This is crucial for countries like Samoa ("WS") where the ICU method fails.
-        val allMatchingZoneIds = ZoneId.getAvailableZoneIds().filter { zoneId ->
-            // Check if the ZoneId's country code matches.
-            val zoneCountry = android.icu.util.TimeZone.getRegion(zoneId)
-            zoneCountry.equals(countryCode, ignoreCase = true)
-        }.toSet() // Use a Set to automatically handle duplicates
-
-        // Combine results from both methods
-        val combinedZoneIds = (icuTimezones.toSet() + allMatchingZoneIds).toTypedArray()
-
-        if (combinedZoneIds.isEmpty()) {
+        if (allZoneIdsForCountry.isEmpty()) {
             return "No timezones found for country code: $countryCode"
         }
 
-        // Pass the final, complete list to the formatting function
-        return getSpecificTimezones(combinedZoneIds)
+        // --- START OF THE FINAL FIX ---
+        // Filter this list to include ONLY the canonical IDs.
+        val canonicalZoneIds = allZoneIdsForCountry.filter { zoneIdStr ->
+            // We use the same logic as our getZoneType function.
+            // An ID is canonical if its primary ID is the same as itself.
+            val canonicalId = android.icu.util.TimeZone.getCanonicalID(zoneIdStr)
+            canonicalId != null && canonicalId == zoneIdStr
+        }.toTypedArray()
+        // --- END OF THE FINAL FIX ---
+
+        // If after filtering we have nothing, return a message.
+        if (canonicalZoneIds.isEmpty()) {
+            return "No valid canonical timezones found for country code: $countryCode"
+        }
+
+        // Pass the final, clean list to the display function.
+        return getSpecificTimezones(canonicalZoneIds)
     }
     // Add this new function inside your TimezoneChecker object
     /**

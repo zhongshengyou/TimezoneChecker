@@ -12,10 +12,12 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.ui.semantics.dismiss
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.android.material.textfield.TextInputLayout
@@ -23,6 +25,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 import java.time.ZoneId
+import com.google.android.material.dialog.MaterialAlertDialogBuilder // <-- Import this
 
 class MainActivity : AppCompatActivity() {
 
@@ -32,6 +35,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var searchLayout: TextInputLayout
     private lateinit var progressBar: ProgressBar
     private val REQUEST_WRITE_STORAGE = 1
+    // In MainActivity.kt, at the top of the class
+    private lateinit var tvCurrentLanguage: TextView
+    private lateinit var btnLanguageSettings: ImageButton
 
     data class Country(val code: String, val englishName: String, val chineseName: String) {
         override fun toString(): String {
@@ -52,9 +58,11 @@ class MainActivity : AppCompatActivity() {
         actvSearch = findViewById(R.id.actv_search)
         searchLayout = findViewById(R.id.search_layout)
         progressBar = findViewById(R.id.progress_bar)
+        tvCurrentLanguage = findViewById(R.id.tv_current_language)
+        btnLanguageSettings = findViewById(R.id.btn_language_settings)
 
-        // In MainActivity.kt, inside the onCreate function
-
+        updateLanguageDisplay()
+        setupLanguageSettings()
         val btnAll = findViewById<Button>(R.id.btn_all_timezones)
         val btnExport = findViewById<Button>(R.id.btn_export)
         val btnClear = findViewById<Button>(R.id.btn_clear) // Get the new button
@@ -81,7 +89,53 @@ class MainActivity : AppCompatActivity() {
         tvStatus.text = "Ready | API Level: ${android.os.Build.VERSION.SDK_INT}"
     }
 
-    // In MainActivity.kt
+    private fun updateLanguageDisplay() {
+        // Get the current locale's display name and capitalize it
+        val currentLocale = Locale.getDefault()
+        tvCurrentLanguage.text = currentLocale.displayLanguage.replaceFirstChar {
+            if (it.isLowerCase()) it.titlecase(Locale.getDefault()) else it.toString()
+        }
+    }
+
+    private fun setupLanguageSettings() {btnLanguageSettings.setOnClickListener {
+        // Define the available languages (code to display name)
+        val languages = mapOf(
+            "en" to "English",
+            "zh" to "中文 (Chinese)",
+            "ja" to "日本語 (Japanese)",
+            "fr" to "Français (French)",
+            "de" to "Deutsch (German)",
+            "es" to "Español (Spanish)"
+        )
+        val languageNames = languages.values.toTypedArray()
+
+        // Create a settings dialog using MaterialAlertDialogBuilder for the View system
+        MaterialAlertDialogBuilder(this) // <-- Use this instead of the Compose version
+            .setTitle("Select Language")
+            .setItems(languageNames) { dialog, which ->
+                val selectedLanguageCode = languages.keys.elementAt(which)
+                setAppLocale(selectedLanguageCode)
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel") { dialog, _ ->
+                dialog.dismiss()
+            }
+            .show()
+    }
+    }
+
+    private fun setAppLocale(languageCode: String) {
+        val locale = Locale(languageCode)
+        Locale.setDefault(locale)
+
+        val resources = resources
+        val config = resources.configuration
+        config.setLocale(locale)
+        resources.updateConfiguration(config, resources.displayMetrics)
+
+        // Recreate the activity to apply the new language
+        recreate()
+    }
 
     private fun setupSearch() {
         // Populate the country list with both English and Chinese names
